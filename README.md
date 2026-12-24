@@ -46,7 +46,7 @@ READER_DATABASE_URL='<uri>' uv run uvicorn api.main:app --app-dir webapp --port 
 cd webapp/viewer && npm ci && npm run dev                               # http://localhost:5173 (proxies /api to :8000)
 ```
 
-The agent chat also needs `GEMINI_API_KEY`; everything else works without it. The Database tab can also download each table as a SQL dump (`psql -f table.sql` into any PostGIS).
+The agent chat also needs `SUMOPOD_API_KEY`; everything else works without it. The Database tab can also download each table as a SQL dump (`psql -f table.sql` into any PostGIS).
 
 ## What you get
 

@@ -10,7 +10,7 @@ flowchart LR
   RLD --> EXP[explorer.py]
   RLA --> API
   API --> RES[results.py<br/>brief, facilities]
-  API --> AG[deepagents agent<br/>Gemini or OpenRouter]
+  API --> AG[deepagents agent<br/>DeepSeek through SumoPod]
   AG --> T[10 typed tools webapp/api/tools.py<br/>+ read_context over webapp/api/knowledge]
   RES -->|SELECT only| DB[(PostGIS / Supabase<br/>role s2cd_reader)]
   EXP -->|SELECT only| DB
@@ -24,7 +24,7 @@ flowchart LR
 ```bash
 uv sync --all-extras
 docker compose up -d db                     # or docker-compose; PostGIS on :5432
-cp webapp/api/.env.example .env                    # fill GEMINI_API_KEY and the passwords
+cp webapp/api/.env.example .env                    # fill SUMOPOD_API_KEY and the passwords
 set -a; source .env; set +a                 # or export the variables yourself
 uv run s2cd run                             # pipeline: writes the results to DATABASE_URL, creates s2cd_reader; safe to rerun
 uv run --all-extras uvicorn api.main:app --app-dir webapp --port 8000
@@ -39,10 +39,8 @@ The database step of `s2cd run` (`s2cd.db.write_postgis`) runs `pipeline/sql/sch
 
 | Variable | Used by | Default / note |
 |---|---|---|
-| `GEMINI_API_KEY` | agent | required for chat with `LLM_PROVIDER=google` (default); read from the environment, never stored |
-| `GEMINI_MODEL` | agent, `/api/health` | `gemini-3.5-flash` |
-| `LLM_PROVIDER` | agent | `google` (default) or `openrouter` (same model, for hosts where Google's API refuses the region) |
-| `OPENROUTER_API_KEY`, `AGENT_OPENROUTER_MODEL` | agent | only with `LLM_PROVIDER=openrouter`; model defaults to `google/<GEMINI_MODEL>` |
+| `SUMOPOD_API_KEY` | agent | required for chat; read from the environment, never stored |
+| `AGENT_MODEL` | agent, `/api/health` | `deepseek-v4.1-flash-1214`; any model on the router that can call tools |
 | `DATABASE_URL` | `s2cd run` only | owner connection (SQLAlchemy URL); unset: no database step |
 | `READER_PASSWORD` | `s2cd run` | password given to `s2cd_reader` |
 | `READER_DATABASE_URL` | API, agent, evals | connection as `s2cd_reader` |
@@ -65,7 +63,7 @@ Report section 7 lists every endpoint; webapp/api/main.py has their exact shapes
 
 ## Agent design
 
-- **Framework:** `create_deep_agent` on `ChatGoogleGenerativeAI`, or on `ChatOpenAI` through OpenRouter (`LLM_PROVIDER=openrouter`). deepagents also injects planning (`write_todos`), filesystem, shell and sub-agent (`task`) tools. They are **switched off** with a harness profile (`excluded_tools`), because a question takes a few tool calls, there is nothing to plan, delegate or write, and every extra tool is attack surface. The model only sees the 12 tools below.
+- **Framework:** `create_deep_agent` on `ChatOpenAI`, pointed at the SumoPod router. deepagents also injects planning (`write_todos`), filesystem, shell and sub-agent (`task`) tools. They are **switched off** with a harness profile (`excluded_tools`), because a question takes a few tool calls, there is nothing to plan, delegate or write, and every extra tool is attack surface. The model only sees the 12 tools below.
 - **Tools** (`webapp/api/tools.py`, typed, docstrings are what the model reads, each returns compact JSON or `{"error": ...}`): `list_runs`, `area_summary(group_by)`, `change_type_summary(run_id?)` (ha and count per change_type and brief_category), `facility_summary(facility_id?)` (register plus change per facility), `top_changes(n, order_by, filters)` (ids + bbox), `explain_change(id)`, `read_context(topic)` (background notes from `webapp/api/knowledge/*.md`, topics listed in `00_index.md`), `readonly_sql(query)`, `map_action`, `make_chart`, `make_table`. Runs default to the provided pair (robust CVA, nominal 2023-08-12 to 2023-09-02).
 - **Explainability:** the response includes `tool_calls` (name + args, including the SQL), so the UI can show how a number was obtained. `highlight` ids are checked against the database before they reach the map.
 - **Honesty:** the system prompt (`webapp/api/agent.py`) makes the agent a mine-monitoring analyst with RGB-only, two-date evidence. It cites numbers from tools, uses `read_context` for background, leads with the finding, then the number, then the caveat, and states the caveats: the dates are nominal mosaic dates (true acquisitions 2023-07-01/07-04 and 2023-08-25/09-02, an effective gap of 52 to 60 days), confidence is a magnitude score and not accuracy, and `change_type` is a rule-based hypothesis.

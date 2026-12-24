@@ -1,4 +1,4 @@
-"""The analyst agent: deepagents on Gemini, with only the typed tools in webapp/api/tools.py."""
+"""The analyst agent: deepagents on DeepSeek, with only the typed tools in webapp/api/tools.py."""
 # ruff: noqa: E501
 
 from __future__ import annotations
@@ -9,21 +9,22 @@ from functools import lru_cache
 
 from deepagents import HarnessProfile, create_deep_agent, register_harness_profile
 from langchain_core.messages import AIMessage, AnyMessage
-from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_openai import ChatOpenAI
 
 from api import collector
 from api.analyst import model_name
 from api.tools import ALL_TOOLS
 
 log = logging.getLogger("s2cd.app")
-# Answers are short. Without a cap the provider reserves the model maximum (65k tokens) per call, which OpenRouter
-# refuses when the balance is low (HTTP 402).
-MAX_OUTPUT_TOKENS = 4096
+ROUTER_URL = "https://ai.sumopod.com/v1"
+MAX_OUTPUT_TOKENS = 4096  # answers are short
 # deepagents adds planning, filesystem, shell and sub-agent tools by default. None helps a few-call Q&A over a database,
 # and each is extra attack surface, so they are hidden from the model (tools=[...] below are the only ones it sees).
 BUILTIN_TOOLS = frozenset(
     {"write_todos", "ls", "read_file", "write_file", "edit_file", "delete", "glob", "grep", "execute", "task"}
 )
+# Tools that show something to the reader instead of fetching data for the model.
+OUTPUT_TOOLS = frozenset({"map_action", "make_chart", "make_table"})
 
 SYSTEM_PROMPT = """You are a mine-monitoring analyst for the Lumwana open-pit copper mine (Barrick) in North-Western Province, \
 Zambia; the brief does not name it, but the area's centre (12.25° S, 25.87° E) is the mine. Your evidence is Sentinel-2 true-colour only (bands B02, B03, B04) over two dates, so you can say where the \
@@ -87,32 +88,17 @@ Caveats to state when relevant
 
 
 def _model():
-    """Gemini directly (LLM_PROVIDER=google, default) or the same model through OpenRouter (LLM_PROVIDER=openrouter).
-
-    Google's API refuses some server regions (FAILED_PRECONDITION: user location). GEMINI_PROXY routes only the Gemini calls
-    through a proxy in a supported region (on the live server: Cloudflare WARP in proxy mode, http://127.0.0.1:40000);
-    OpenRouter is the other way around it.
-    """
-    name = model_name()
-    extra = {"temperature": 0.0} if "gemini-2" in name else {}  # Gemini 3+: leave the provider default
-    if os.environ.get("LLM_PROVIDER", "google") == "openrouter":
-        from langchain_openai import ChatOpenAI
-
-        return ChatOpenAI(
-            model=name,
-            base_url="https://openrouter.ai/api/v1",
-            api_key=os.environ["OPENROUTER_API_KEY"],
-            max_retries=2,
-            timeout=60,
-            max_tokens=MAX_OUTPUT_TOKENS,
-            default_headers={"HTTP-Referer": "https://s2change.dzaky.ai.id", "X-Title": "s2change analyst"},
-            **extra,
-        )
-    if key := os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"):
-        extra["google_api_key"] = key
-    if proxy := os.environ.get("GEMINI_PROXY"):
-        extra["client_args"] = {"proxy": proxy}
-    return ChatGoogleGenerativeAI(model=name, max_retries=2, timeout=60, max_output_tokens=MAX_OUTPUT_TOKENS, **extra)
+    """The model behind the SumoPod router, which speaks the OpenAI API."""
+    return ChatOpenAI(
+        model=model_name(),
+        base_url=ROUTER_URL,
+        api_key=os.environ["SUMOPOD_API_KEY"],
+        max_retries=2,
+        timeout=30,  # one call takes 1 to 5 s; a stalled one is better retried early
+        max_tokens=MAX_OUTPUT_TOKENS,
+        temperature=0.0,
+        reasoning_effort="none",  # thinking takes several times longer and can use up max_tokens, leaving no answer
+    )
 
 
 def key_numbers() -> str:
@@ -144,8 +130,7 @@ def key_numbers() -> str:
 
 @lru_cache(maxsize=1)
 def get_agent():
-    for provider in ("google_genai", "openai"):  # hide deepagents' built-in tools whichever provider is active
-        register_harness_profile(provider, HarnessProfile(excluded_tools=BUILTIN_TOOLS))
+    register_harness_profile("openai", HarnessProfile(excluded_tools=BUILTIN_TOOLS))  # hide deepagents' built-in tools
     try:
         prompt = f"{SYSTEM_PROMPT}\n\n{key_numbers()}"
     except Exception:  # database unreachable at start-up: the tools still work once it is back
@@ -161,12 +146,19 @@ def _clip(v, n=400):
     return v[:n] if isinstance(v, str) else v
 
 
+def _answer(out: list[AnyMessage]) -> str:
+    """The last text, after any text written along with an output tool: the model often gives its answer in the same message
+    as map_action and then closes with one line. Text next to other tools ("I'll look that up") is not part of the answer."""
+    said = [m for m in out if isinstance(m, AIMessage) and m.text.strip()]
+    early = [m for m in said[:-1] if OUTPUT_TOOLS & {t["name"] for t in m.tool_calls}]
+    return "\n\n".join(m.text.strip() for m in [*early, *said[-1:]])
+
+
 def run(messages: list[dict]) -> dict:
     """Run one chat turn through the LLM and return the API response body."""
     c = collector.start()
     result = get_agent().invoke({"messages": messages}, config={"recursion_limit": 30})
     out: list[AnyMessage] = result["messages"]
     tool_calls = [{"name": t["name"], "args": _clip(t["args"])} for m in out if isinstance(m, AIMessage) for t in m.tool_calls]
-    answer = next((m.text for m in reversed(out) if isinstance(m, AIMessage) and m.text.strip()), "")
-    answer = answer or "I could not produce an answer for that. Please rephrase the question."
+    answer = _answer(out) or "I could not produce an answer for that. Please rephrase the question."
     return {"answer": answer, "actions": c.actions, "charts": c.charts, "tables": c.tables, "tool_calls": tool_calls}

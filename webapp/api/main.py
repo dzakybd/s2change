@@ -215,7 +215,7 @@ class ChatRequest(BaseModel):
 @app.on_event("startup")
 def warm_analyst() -> None:
     """Answer the starter questions in the background so their first click is instant (needs an LLM key)."""
-    if any(os.environ.get(k) for k in ("OPENROUTER_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY")):
+    if os.environ.get("SUMOPOD_API_KEY"):
         threading.Thread(target=analyst.warm, name="analyst-warm", daemon=True).start()
 
 
@@ -231,7 +231,7 @@ def chat(request: Request, body: ChatRequest):
         return analyst.run_chat(messages)
     except Exception as e:
         log.exception("agent failed")
-        if _status(e) == 402:  # the LLM account is out of credit: retrying cannot help, so say so
+        if _out_of_credit(e):  # retrying cannot help, so say so
             raise HTTPException(503, OUT_OF_CREDIT) from None
         raise HTTPException(502, "The agent could not answer right now. Please try again.") from None
 
@@ -242,12 +242,15 @@ OUT_OF_CREDIT = (
 )
 
 
-def _status(e: BaseException | None) -> int | None:
-    """HTTP status of an LLM provider error anywhere in the exception chain (the agent framework wraps it)."""
+def _out_of_credit(e: BaseException | None) -> bool:
+    """True for an LLM billing error anywhere in the exception chain (the agent framework wraps it).
+
+    SumoPod answers a key past its budget with a 400 or 429 whose text says so, not with a 402.
+    """
     seen = 0
     while e is not None and seen < 10:
         code = getattr(e, "status_code", None) or getattr(getattr(e, "response", None), "status_code", None)
-        if isinstance(code, int):
-            return code
+        if code == 402 or "budget has been exceeded" in str(e).lower():
+            return True
         e, seen = e.__cause__ or e.__context__, seen + 1
-    return None
+    return False

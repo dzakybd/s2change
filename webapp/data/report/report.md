@@ -504,7 +504,7 @@ flowchart LR
   T["📥 GeoTIFFs, 2 dates<br/>+ 🛰️ STAC for provenance"] --> P["🐍 s2cd pipeline<br/>offline, writes files"]
   P -->|writes results| DB[("🗄️ PostGIS<br/>Supabase")]
   DB --> A["⚡ FastAPI<br/>VPS: Caddy + PM2"]
-  A --> G["🤖 Agent: deepagents<br/>+ ✨ Gemini 3.5 Flash"]
+  A --> G["🤖 Agent: deepagents<br/>+ ✨ DeepSeek V4.1 Flash"]
   B["🗺️ Viewer: map, report,<br/>database, chat"] <-->|HTTPS| A
 ```
 
@@ -514,7 +514,7 @@ flowchart LR
 | 🛰️ | Provenance | pystac-client, Planetary Computer | Finds the true pass behind every pixel (optional extra) |
 | 🗄️ | Database | **PostgreSQL 17 + PostGIS 3.3** with GiST indexes on Supabase; the pipeline writes to it directly | The geospatial DB the brief asks for; the app reads through a `SELECT`-only role |
 | ⚡ | API | FastAPI, uvicorn, slowapi, sqlglot | Typed endpoints, rate limits, SQL parsed and checked before it runs |
-| 🤖 | Agent | LangChain **deepagents** on **Gemini** | Answers questions about the results with typed tools only |
+| 🤖 | Agent | LangChain **deepagents** on **DeepSeek** | Answers questions about the results with typed tools only |
 | 🗺️ | Viewer | Vite, TypeScript, MapLibre GL, marked, Mermaid | Static bundle; this report is rendered from the same markdown |
 | 🚀 | Delivery | Caddy (TLS), PM2, GitHub Actions | One small VPS; CI runs ruff, pytest and the builds |
 
@@ -541,7 +541,7 @@ sequenceDiagram
   actor U as User
   participant V as Viewer
   participant A as FastAPI
-  participant G as Agent (Gemini)
+  participant G as Agent (DeepSeek)
   participant D as PostGIS (read-only)
   U->>V: "Where was waste rock tipped?"
   V->>A: POST /api/agent/chat (rate-limited)

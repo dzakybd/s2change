@@ -175,7 +175,7 @@ def chat(client, text="hello", ip="1.1.1.1", **kw):
 
 def test_health(client, monkeypatch):
     monkeypatch.setattr(main.db, "ping", lambda: False)
-    monkeypatch.setenv("GEMINI_MODEL", "m-test")
+    monkeypatch.setenv("AGENT_MODEL", "m-test")
     assert client.get("/api/health").json() == {"ok": True, "db": False, "model": "m-test"}
 
 
@@ -372,13 +372,27 @@ def test_explorer_refuses_names_outside_the_schema(locked, monkeypatch):
     assert locked.get("/api/db/export.sql", params={"table": "pg_user"}).status_code == 422
 
 
-def test_out_of_credit_is_reported_plainly(client, monkeypatch):
+def test_answer_keeps_text_written_along_with_an_output_tool():
+    def said(text, *tools):
+        return AIMessage(content=text, tool_calls=[{"name": t, "args": {}, "id": t} for t in tools])
+
+    earlier = [HumanMessage(content="q0"), said("Old answer."), HumanMessage(content="q")]
+    split = [*earlier, said("I'll look it up.", "readonly_sql"), said("The answer.", "map_action"), said("It is on screen.")]
+    assert agent_mod._answer(split) == "The answer.\n\nIt is on screen."
+    assert agent_mod._answer([*earlier, said("", "map_action"), said("All of it.")]) == "All of it."
+
+
+@pytest.mark.parametrize(
+    ("status", "text"),
+    [(402, "402: requires more credits"), (400, "Budget has been exceeded! Current cost: 1.01, Max budget: 1.0")],
+)
+def test_out_of_credit_is_reported_plainly(client, monkeypatch, status, text):
     class PaymentRequired(Exception):
-        status_code = 402
+        status_code = status
 
     def boom(messages):
         try:
-            raise PaymentRequired("402: requires more credits")
+            raise PaymentRequired(text)
         except PaymentRequired as e:
             raise RuntimeError("agent graph failed") from e
 

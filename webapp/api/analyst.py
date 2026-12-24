@@ -15,7 +15,7 @@ import threading
 from pathlib import Path
 
 log = logging.getLogger("s2cd.app")
-DEFAULT_MODEL = "gemini-3.5-flash"
+DEFAULT_MODEL = "deepseek-v4.1-flash-1214"
 STARTERS = (
     "What changed at the mine, in one minute?",
     "Show me the earthworks on the tailings dam wall",
@@ -30,9 +30,7 @@ _fingerprint: str | None = None
 
 
 def model_name() -> str:
-    if os.environ.get("LLM_PROVIDER", "google") == "openrouter":
-        return os.environ.get("AGENT_OPENROUTER_MODEL", f"google/{DEFAULT_MODEL}")
-    return os.environ.get("GEMINI_MODEL", DEFAULT_MODEL)
+    return os.environ.get("AGENT_MODEL", DEFAULT_MODEL)
 
 
 def cache_path() -> Path:
