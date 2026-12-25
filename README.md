@@ -4,7 +4,7 @@
 
 <p align="center"><b>Change detection on two Sentinel-2 images of Lumwana, Barrick's open-pit copper mine in North-Western Province, Zambia.</b></p>
 
-This repository is the code and outputs. The findings, method and interpretation are in **[report.md](report.md)**. There is also an optional [live app](https://s2change.dzaky.ai.id) and a [2:52 explainer video](https://youtu.be/8pGhwnsoD38).
+This repository is the code and outputs. The findings, method and interpretation are in **[report.md](report.md)**. The live app was shut down on 2026-12-25 ([backup and how to bring it back](backup/README.md)); there is still a [2:52 explainer video](https://youtu.be/8pGhwnsoD38).
 
 ## Quick start (offline; the run takes about 15 s)
 
@@ -32,11 +32,11 @@ Without make: `docker compose up -d --wait db`, then `DATABASE_URL=postgresql+ps
 
 Without `DATABASE_URL` the run skips the database step and says so.
 
-## Use the published database directly
+## Use the database without running the pipeline
 
-The results are also in a hosted PostGIS, which you can query or run the app against without any setup:
+The hosted PostGIS was shut down on 2026-12-25. A full dump is in [`backup/s2cd.sql.gz`](backup/):
 
-1. Open the [Database tab](https://s2change.dzaky.ai.id/#/database), press **Copy URI** to get the read-only connection string (`s2cd_reader`: `SELECT` only, 5 s per query).
+1. Load it into any PostGIS as in [backup/README.md](backup/README.md); `<uri>` below is that database.
 2. Query it with any client, for example `psql "<uri>" -c "SELECT change_type, round(sum(area_m2)) FROM change_features GROUP BY 1"`, or add it in QGIS as a PostGIS connection (the `change_features_wgs84` view is in lon/lat).
 3. Or run the app locally on it:
 
@@ -55,7 +55,7 @@ The agent chat also needs `SUMOPOD_API_KEY`; everything else works without it. T
 | 1 · Data preparation (B02–B04, CRS, transform and shape checked) | `outputs/sentinel2_20230812_stack.tif`, `sentinel2_20230902_stack.tif` |
 | 2 · Change detection: the provided example | `outputs/change_map_baseline.tif`, `change_binary_baseline.tif` |
 | 2 · Change detection: this work | `outputs/change_map.tif`, `change_binary.tif` (+ `change_significance.tif`) |
-| 3 · Change polygons in a geospatial database | PostGIS table `change_features` ([setup above](#database-postgis), or [explore it live](https://s2change.dzaky.ai.id/#/database)); also `outputs/change_features.geojson` |
+| 3 · Change polygons in a geospatial database | PostGIS table `change_features` ([setup above](#database-postgis)); also `outputs/change_features.geojson` |
 | 4 · Visualisation | `figures/`, plus the interactive map in the app |
 | 5 · Report | [report.md](report.md): Method (section 3), Results (4), Interpretation (6); also a PDF in the app's Report tab |
 | Run settings and numbers | `outputs/run_summary.json`, `funnel.csv`, `sensitivity.csv`; accuracy check in `outputs/validation/` |
@@ -120,6 +120,6 @@ Settings (thresholds, minimum patch size, seam buffer) are in `pipeline/config/d
 
 ## The app (optional)
 
-Everything above runs offline. The app at [s2change.dzaky.ai.id](https://s2change.dzaky.ai.id) shows the same results without installing anything: the report, a map with before/after swipe, the facilities, a database explorer, downloads and the analyst agent. Nothing needs a login; requests are rate-limited per visitor, and the agent has a daily cap.
+Everything above runs offline. The app, live until 2026-12-25, shows the same results without installing anything: the report, a map with before/after swipe, the facilities, a database explorer, downloads and the analyst agent. Nothing needs a login; requests are rate-limited per visitor, and the agent has a daily cap.
 
 Running the app yourself needs a PostGIS database and an LLM key: see [webapp/api/README.md](webapp/api/README.md). Architecture, agent, database, API and security are in [report section 7](report.md#-7-the-system-stack-agent-and-database).
