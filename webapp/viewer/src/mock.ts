@@ -43,7 +43,7 @@ export async function mockCall<T>(mode: string, method: "GET" | "POST", path: st
   if (p === "/api/agent/chat") out = await agent(mode, body);
   else if (p === "/api/db/schema") out = await fixture("db_schema");
   else if (p === "/api/db/connection") out = await fixture("db_connection");
-  else if (p === "/api/db/connection/uri") out = { uri: "postgresql://s2cd_reader:mock@db.example.supabase.co:5432/postgres" };
+  else if (p === "/api/db/connection/uri") out = { uri: "postgresql://s2cd_reader:mock@localhost:5432/s2cd" };
   else if (p.startsWith("/api/db/tables/")) (await delay(200), (out = await fixture("db_page")));
   else throw new ApiError(`The mock backend has no ${method} ${p}`, 404);
   return out as T;

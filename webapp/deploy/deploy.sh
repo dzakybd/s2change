@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Server-side deploy for s2change.dzaky.ai.id (run on the VPS from the repo root).
 # Pull, sync Python deps, build the viewer, (re)start the API under PM2.
-# The database is Supabase PostGIS; the pipeline writes the results from a workstation with the owner
-# credentials (`s2cd run`), so this server only holds the read-only s2cd_reader URL.
+# The database is the Docker container portfolio-db on this server (127.0.0.1:5442, see ~/portfolio-db/run.sh). To replace
+# the data: `make run-local` on a workstation, then pg_dump --data-only into it. The app uses the read-only s2cd_reader.
 # Secrets live in ./.env (never committed).
 set -euo pipefail
 

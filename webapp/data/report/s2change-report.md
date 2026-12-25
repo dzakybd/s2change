@@ -502,7 +502,7 @@ One Python package (`s2cd`) does the analysis. Everything else lets a reader che
 ```mermaid
 flowchart LR
   T["📥 GeoTIFFs, 2 dates<br/>+ 🛰️ STAC for provenance"] --> P["🐍 s2cd pipeline<br/>offline, writes files"]
-  P -->|writes results| DB[("🗄️ PostGIS<br/>Supabase")]
+  P -->|writes results| DB[("🗄️ PostGIS<br/>on the VPS")]
   DB --> A["⚡ FastAPI<br/>VPS: Caddy + PM2"]
   A --> G["🤖 Agent: deepagents<br/>+ ✨ DeepSeek V4.1 Flash"]
   B["🗺️ Viewer: map, report,<br/>database, chat"] <-->|HTTPS| A
@@ -512,7 +512,7 @@ flowchart LR
 |---|---|---|---|
 | 🐍 | Pipeline | Python 3.12, uv, numpy, scipy, rasterio, scikit-image, geopandas, shapely | Windowed GeoTIFF I/O, robust statistics, morphology, valid polygons in metres (EPSG:32735) |
 | 🛰️ | Provenance | pystac-client, Planetary Computer | Finds the true pass behind every pixel (optional extra) |
-| 🗄️ | Database | **PostgreSQL 17 + PostGIS 3.3** with GiST indexes on Supabase; the pipeline writes to it directly | The geospatial DB the brief asks for; the app reads through a `SELECT`-only role |
+| 🗄️ | Database | **PostgreSQL 16 + PostGIS 3.4** with GiST indexes on the same VPS; the pipeline writes the tables | The geospatial DB the brief asks for; the app reads through a `SELECT`-only role |
 | ⚡ | API | FastAPI, uvicorn, slowapi, sqlglot | Typed endpoints, rate limits, SQL parsed and checked before it runs |
 | 🤖 | Agent | LangChain **deepagents** on **DeepSeek** | Answers questions about the results with typed tools only |
 | 🗺️ | Viewer | Vite, TypeScript, MapLibre GL, marked, Mermaid | Static bundle; this report is rendered from the same markdown |

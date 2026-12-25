@@ -12,7 +12,7 @@ flowchart LR
   API --> RES[results.py<br/>brief, facilities]
   API --> AG[deepagents agent<br/>DeepSeek through SumoPod]
   AG --> T[10 typed tools webapp/api/tools.py<br/>+ read_context over webapp/api/knowledge]
-  RES -->|SELECT only| DB[(PostGIS / Supabase<br/>role s2cd_reader)]
+  RES -->|SELECT only| DB[(PostGIS on the VPS<br/>role s2cd_reader)]
   EXP -->|SELECT only| DB
   T -->|SELECT only| DB
   T -->|map_action, make_chart, make_table| C[per-request Collector<br/>contextvar]
@@ -33,7 +33,7 @@ PYTHONPATH=webapp uv run --all-extras python -m api.evals     # needs the API ru
 
 Run the API from the repository root.
 
-Production data lives in Supabase PostGIS. The pipeline writes it from a workstation with the owner URL (pooler, session mode, port 5432); the VPS only gets the read-only `s2cd_reader` URL. On Supabase, `schema_app.sql` also revokes the auto-exposed REST roles (`anon`, `authenticated`) on every table and grants the reader `USAGE` on the `extensions` schema where PostGIS lives.
+Production data lives in a PostGIS container on the VPS (`portfolio-db`, `127.0.0.1:5442`, not reachable from outside). To replace it, run the pipeline into a local PostGIS (`make run-local`) and load a `pg_dump --data-only` of the tables; the app only gets the read-only `s2cd_reader` URL. On Supabase, where it ran before, `schema_app.sql` also revokes the auto-exposed REST roles (`anon`, `authenticated`) and grants the reader `USAGE` on the `extensions` schema.
 
 The database step of `s2cd run` (`s2cd.db.write_postgis`) runs `pipeline/sql/schema_postgis.sql` then `pipeline/sql/schema_app.sql` (facility tables and the read-only role), makes the database hold exactly the runs of this pipeline run, loads `facilities` and `facility_changes`, then sets the reader password. Without `DATABASE_URL` the step is skipped.
 

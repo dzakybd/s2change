@@ -58,6 +58,9 @@ function cell(v: unknown): { text: string; full: string; cls: string } {
   return { text: s.length > 90 ? `${s.slice(0, 87)}…` : s, full: s.length > 90 ? s : "", cls: typeof v === "object" ? "json" : "" };
 }
 
+/** True for an address that only reaches the machine it is used on. */
+const isLoopback = (host: string): boolean => /^(127\.|localhost$)/.test(host);
+
 export async function createDatabase(ctx: AppContext): Promise<View> {
   const el = document.createElement("div");
   el.className = "view";
@@ -109,8 +112,13 @@ export async function createDatabase(ctx: AppContext): Promise<View> {
 
     void dbConnection(api).then(
       (c) => {
-        q(body, "#conn-badges").innerHTML = `<span class="pill">${esc(c.postgres)}</span><span class="pill geo" title="${esc(c.postgis_full)}">${esc(c.postgis)}</span><span class="pill">Supabase · ${esc(c.user.split(".")[0] ?? c.user)}</span>`;
+        q(body, "#conn-badges").innerHTML = `<span class="pill">${esc(c.postgres)}</span><span class="pill geo" title="${esc(c.postgis_full)}">${esc(c.postgis)}</span><span class="pill">${esc(c.database)} · ${esc(c.user.split(".")[0] ?? c.user)}</span>`;
         q(body, "#conn-uri").textContent = c.uri_masked;
+        if (isLoopback(c.host) && !isLoopback(location.hostname)) {
+          // The production database listens on its own server only, so a visitor could not use the address.
+          q(body, ".conn-uri").remove();
+          q(body, ".conn-hint").textContent = "The database only accepts connections from its own server. To query it yourself, download it below.";
+        }
       },
       (err: unknown) => (q(body, "#conn-badges").innerHTML = `<span class="muted">${esc(friendlyError(err, "the database"))}</span>`),
     );
